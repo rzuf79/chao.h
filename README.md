@@ -31,8 +31,8 @@ cc -o nob nob.c
   WASD/arrows move, Space shoots, Shift + direction shoots without moving, T lights a torch, U undoes a push, and R resets the room's boulders. Bump people and signs to read them. H shows help; Esc pauses. Starts directly in play.
   Run with `./nob run zzt`. `./build/debug/zzt --self-test` checks the complete adventure without a window; `--snapshot out.ppm [0..4]` renders a board to an image.
 
-macOS and Linux use SDL2 (`/Library/Frameworks/SDL2.framework` or `sdl2-config`).
-Windows uses the WinAPI backend and needs no extra dependencies.
+Windows, macOS and Linux share one backend built on [RGFW](https://github.com/ColleagueRiley/RGFW) (vendored in `chao/3rd_party/`), so there is nothing to install.
+On Linux you need the X11 development headers (e.g. `libx11-dev libxrandr-dev libxcursor-dev libxi-dev libxext-dev` on Debian/Ubuntu).
 
 ## Using it
 
@@ -50,7 +50,16 @@ int main(void) {
 }
 ```
 
-Pick a backend with `-DPLATFORM_SDL`, `-DPLATFORM_WINAPI` or `-DPLATFORM_CACA`. With none of them you get a headless dummy backend.
+Pick a backend with `-DPLATFORM_DESKTOP` or `-DPLATFORM_CACA`. With none of them you get a headless dummy backend.
+
+The desktop backend keeps RGFW and the OS headers out of your code, so its implementation is compiled once as a separate object and linked in:
+
+```sh
+cc -c -x c -DPLATFORM_DESKTOP_IMPLEMENTATION chao/platforms/platform_desktop.h -o platform_desktop.o
+cc -DPLATFORM_DESKTOP main.c platform_desktop.o -framework Cocoa -framework CoreVideo -framework IOKit   # macOS
+cc -DPLATFORM_DESKTOP main.c platform_desktop.o -lX11 -lXrandr -ldl -lm                                 # Linux
+cc -DPLATFORM_DESKTOP main.c platform_desktop.o -luser32 -lgdi32 -lshell32 -lm                          # Windows (MinGW)
+```
 
 ## Assets
 
@@ -73,7 +82,8 @@ The nob build does this for the examples automatically: it packs `assets/` into 
 ```
 chao/               the library (chao.h includes everything)
 chao/mesh.h         building Model3D meshes in code: boxes, cylinders, cones, heightmaps, triangle lists, vertex colors
-chao/platforms/     SDL2, WinAPI, libcaca and dummy backends
+chao/platforms/     desktop (RGFW), libcaca and dummy backends
+chao/3rd_party/     stb_image, stb_truetype, RGFW
 examples/           example programs, each built by nob.c
 tools/              resource_packer: embeds assets/ into a C header
 assets/fonts/       CP437 bitmap fonts for ascii_font.h

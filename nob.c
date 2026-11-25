@@ -32,6 +32,14 @@ static const char* examples[] = {
 #define EXE ""
 #endif
 
+#ifdef _MSC_VER
+#define OBJ ".obj"
+#else
+#define OBJ ".o"
+#endif
+
+#define PLATFORM_HEADER CHAO_DIR "platforms/platform_desktop.h"
+
 static bool release = false;
 
 // Debug and release builds live side by side so switching modes always rebuilds.
@@ -49,44 +57,40 @@ static void append_build_type_flags(Cmd* cmd) {
 #endif
 }
 
-// Platform backend + libraries. SDL2 on macOS/Linux, plain WinAPI on Windows (no dependencies).
+// Platform backend + libraries. RGFW on every desktop OS, linking only system libraries.
 static void append_platform(Cmd* cmd) {
-#if defined(_WIN32)
-#  ifdef _MSC_VER
-    cmd_append(cmd, "/DPLATFORM_WINAPI", "/link", "user32.lib", "gdi32.lib", "shell32.lib", "winmm.lib");
-#  else
-    cmd_append(cmd, "-DPLATFORM_WINAPI", "-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lm");
-#  endif
+#if defined(_MSC_VER)
+    cmd_append(cmd, "/DPLATFORM_DESKTOP", "/link", "user32.lib", "gdi32.lib", "shell32.lib");
+#elif defined(_WIN32)
+    cmd_append(cmd, "-DPLATFORM_DESKTOP", "-luser32", "-lgdi32", "-lshell32", "-lm");
+#elif defined(__APPLE__)
+    cmd_append(cmd, "-DPLATFORM_DESKTOP", "-framework", "Cocoa", "-framework", "CoreVideo", "-framework", "IOKit");
 #else
-    cmd_append(cmd, "-DPLATFORM_SDL");
-#  if defined(__APPLE__)
-    // Prefer the SDL2.framework install, fall back to Homebrew / pkg-config style layout.
-    if (file_exists("/Library/Frameworks/SDL2.framework")) {
-        cmd_append(cmd,
-            "-F/Library/Frameworks", "-framework", "SDL2",
-            "-Wl,-rpath,/Library/Frameworks");
-        return;
-    }
-#  endif
-    // sdl2-config output is split on spaces; fine for the usual install locations.
-    Cmd cfg = {0};
-    String_Builder out = {0};
-    cmd_append(&cfg, "sdl2-config", "--cflags", "--libs");
-    if (cmd_run(&cfg, .stdout_path = BUILD_DIR "sdl2_flags.txt") &&
-        read_entire_file(BUILD_DIR "sdl2_flags.txt", &out)) {
-        String_View sv = sb_to_sv(out);
-        while (sv.count > 0) {
-            String_View flag = sv_trim(sv_chop_by_delim(&sv, ' '));
-            if (flag.count > 0) cmd_append(cmd, temp_sv_to_cstr(flag));
-        }
-    } else {
-        nob_log(WARNING, "sdl2-config not found, assuming SDL2 is on the default paths");
-        cmd_append(cmd, "-lSDL2");
-    }
-    cmd_append(cmd, "-lm");
-    sb_free(out);
-    cmd_free(cfg);
+    cmd_append(cmd, "-DPLATFORM_DESKTOP", "-lX11", "-lXrandr", "-ldl", "-lm");
 #endif
+}
+
+static const char* platform_object(void) {
+    return temp_sprintf("%splatform_desktop" OBJ, out_dir());
+}
+
+// The RGFW implementation pulls in OS headers (windows.h, X11, MacTypes.h), so it gets its own object file.
+static bool build_platform(void) {
+    const char* output = platform_object();
+    const char* deps[] = { PLATFORM_HEADER, CHAO_DIR "3rd_party/RGFW.h", "nob.c" };
+    int rebuild = needs_rebuild(output, deps, ARRAY_LEN(deps));
+    if (rebuild < 0) return false;
+    if (!rebuild) return true;
+
+    Cmd cmd = {0};
+    nob_cc(&cmd);
+    append_build_type_flags(&cmd);
+#ifdef _MSC_VER
+    cmd_append(&cmd, "/c", "/DPLATFORM_DESKTOP_IMPLEMENTATION", temp_sprintf("/Fo:%s", output), "/Tc" PLATFORM_HEADER);
+#else
+    cmd_append(&cmd, "-c", "-DPLATFORM_DESKTOP_IMPLEMENTATION", "-o", output, "-x", "c", PLATFORM_HEADER);
+#endif
+    return cmd_run(&cmd);
 }
 
 static bool build_resource_packer(void) {
@@ -148,6 +152,7 @@ static bool build_example(const char* name) {
     }
     da_append(&deps, "nob.c");
     da_append(&deps, BUILD_DIR "resources.h");
+    da_append(&deps, platform_object());
     int rebuild = needs_rebuild(output, deps.items, deps.count);
     da_free(deps);
     da_free(headers);
@@ -169,7 +174,7 @@ static bool build_example(const char* name) {
     cmd_append(&cmd, "-I" BUILD_DIR);
 #endif
     nob_cc_output(&cmd, output);
-    nob_cc_inputs(&cmd, source);
+    nob_cc_inputs(&cmd, source, platform_object());
     append_platform(&cmd);
     return cmd_run(&cmd);
 }
@@ -203,6 +208,7 @@ int main(int argc, char** argv) {
     if (!mkdir_if_not_exists(out_dir())) return 1;
     if (!build_resource_packer()) return 1;
     if (!build_resources()) return 1;
+    if (!build_platform()) return 1;
     for (size_t i = 0; i < ARRAY_LEN(examples); ++i) {
         if (!build_example(examples[i])) return 1;
     }

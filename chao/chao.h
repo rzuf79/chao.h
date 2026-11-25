@@ -33,10 +33,8 @@
 #define GAME_NAME "chao_app"
 #endif
 
-#if defined(PLATFORM_SDL)
-#include "platforms/platform_sdl.h"
-#elif defined(PLATFORM_WINAPI)
-#include "platforms/platform_winapi.h"
+#if defined(PLATFORM_DESKTOP)
+#include "platforms/platform_desktop.h"
 #elif defined(PLATFORM_CACA)
 #include "platforms/platform_caca.h"
 #else
