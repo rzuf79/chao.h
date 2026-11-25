@@ -276,14 +276,14 @@ static inline Vector4 vector4_cross(Vector4 a, Vector4 b) {
 static inline Vector4 vector4_rotate(const Vector4 v, const Vector4 axis, float angle) {
     float sinAngle = sinf(-angle);
     float cosAngle = cosf(-angle);
-    
+
     Vector4 axis_sin = vector4_multiply_scalar(axis, sinAngle);
     Vector4 axis_cos = vector4_multiply_scalar(axis, 1.0f - cosAngle);
-    
+
     Vector4 term1 = vector4_cross(v, axis_sin);
     Vector4 term2 = vector4_multiply_scalar(v, cosAngle);
     Vector4 term3 = vector4_multiply_scalar(axis, vector4_dot(v, axis_cos));
-    
+
     Vector4 tmp = vector4_add(term2, term3);
     Vector4 result = vector4_add(term1, tmp);
     result.w = v.w;
@@ -405,9 +405,9 @@ static inline float transform2_get_y(const Transform2* m) {
 
 #define MATRIX4_COPY(to, from) \
     do { \
-        for (int i = 0; i < 4; ++i) { \
-            for (int j = 0; j < 4; ++j) { \
-                to[i][j] = from[i][j]; \
+        for (int _mi = 0; _mi < 4; ++_mi) { \
+            for (int _mj = 0; _mj < 4; ++_mj) { \
+                to[_mi][_mj] = from[_mi][_mj]; \
             } \
         } \
     } while (0);
@@ -423,7 +423,7 @@ static inline void matrix4_set_screen_space_transform(Matrix4 m, float half_widt
     MATRIX4_SET(m,
         half_width, 0, 0, half_width,
         0, -half_height, 0, half_height,
-        0, 0, 1, 0, 
+        0, 0, 1, 0,
         0, 0, 0, 1);
 }
 static inline void matrix4_set_translation(Matrix4 m, float x, float y, float z) {
