@@ -36,13 +36,18 @@ void desktop_make_dir(const char* path) {
 #endif
 }
 
-void desktop_use_nearest_filter(RGFW_window* window) {
+void desktop_setup_scaling(RGFW_window* window) {
 #ifdef __APPLE__
     id ns_window = (id)RGFW_window_getWindow_OSX(window);
     id view = ((id (*)(id, SEL))objc_msgSend)(ns_window, sel_registerName("contentView"));
     ((void (*)(id, SEL, BOOL))objc_msgSend)(view, sel_registerName("setWantsLayer:"), YES);
+    ((void (*)(id, SEL, long))objc_msgSend)(view, sel_registerName("setLayerContentsPlacement:"), 0);
     id layer = ((id (*)(id, SEL))objc_msgSend)(view, sel_registerName("layer"));
-    id filter = ((id (*)(id, SEL, const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "nearest");
+    id ns_string = (id)objc_getClass("NSString");
+    SEL from_utf8 = sel_registerName("stringWithUTF8String:");
+    id gravity = ((id (*)(id, SEL, const char*))objc_msgSend)(ns_string, from_utf8, "resize");
+    id filter = ((id (*)(id, SEL, const char*))objc_msgSend)(ns_string, from_utf8, "nearest");
+    ((void (*)(id, SEL, id))objc_msgSend)(layer, sel_registerName("setContentsGravity:"), gravity);
     ((void (*)(id, SEL, id))objc_msgSend)(layer, sel_registerName("setMagnificationFilter:"), filter);
 #else
     (void)window;
@@ -68,7 +73,7 @@ void desktop_use_nearest_filter(RGFW_window* window) {
 
 uint32_t desktop_time_ms(void);
 void desktop_make_dir(const char* path);
-void desktop_use_nearest_filter(RGFW_window* window);
+void desktop_setup_scaling(RGFW_window* window);
 
 RGFW_window* desktop_window;
 RGFW_surface* desktop_surface;
@@ -106,7 +111,7 @@ void platform_init(const char* window_name, int width, int height) {
     desktop_window = RGFW_createWindow(window_name, 0, 0, width, height, RGFW_windowCenter);
     desktop_notified_w = width;
     desktop_notified_h = height;
-    desktop_use_nearest_filter(desktop_window);
+    desktop_setup_scaling(desktop_window);
     platform_resize(width, height);
 }
 
