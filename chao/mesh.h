@@ -19,6 +19,7 @@ void model3d_free(Model3D* model) {
     free(model->tris);
     free(model->tri_uvs);
     free(model->tri_normals);
+    free(model->colors);
     free(model);
 }
 
@@ -32,9 +33,29 @@ Model3D* model3d_create(int vertex_count, int normal_count, int uv_count, int tr
     m->tri_uvs     = (Vector3Int*)malloc(sizeof(Vector3Int) * (tris_count > 0 ? tris_count : 1));
     m->tri_normals = (Vector3Int*)malloc(sizeof(Vector3Int) * (tris_count > 0 ? tris_count : 1));
     m->tris_count  = tris_count;
+    m->colors      = NULL;
     m->texture     = NULL;
     m->color       = 0xFFFFFFFF;
     return m;
+}
+
+// Gives the model per-vertex colours, all set to fill, and returns the array to fill in
+// (colors[i] belongs to vertices[i]). Replaces any colours the model already had.
+// Triangles that share a vertex share its colour and blend smoothly; for flat per-face colours,
+// every triangle needs its own vertices (model3d_create_from_triangles builds models that way,
+// so there colors[i * 3 .. i * 3 + 2] are the corners of triangle i).
+uint32_t* model3d_add_vertex_colors(Model3D* m, uint32_t fill) {
+    int count = 0;
+    for (int i = 0; i < m->tris_count; ++i) {
+        Vector3Int t = m->tris[i];
+        if (t.x >= count) count = t.x + 1;
+        if (t.y >= count) count = t.y + 1;
+        if (t.z >= count) count = t.z + 1;
+    }
+    free(m->colors);
+    m->colors = (uint32_t*)malloc(sizeof(uint32_t) * (count > 0 ? count : 1));
+    for (int i = 0; i < count; ++i) m->colors[i] = fill;
+    return m->colors;
 }
 
 // A flat-shaded model from a list of triangles: positions holds 3 corners per triangle.

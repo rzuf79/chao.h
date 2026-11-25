@@ -842,6 +842,7 @@ typedef struct {
     Vector4 pos;  // clip space
     float u, v;
     Vector3 n;    // world-space normal
+    Vector3 c;    // vertex colour, 0..1
 } ClipVertex;
 
 typedef struct {
@@ -849,12 +850,14 @@ typedef struct {
     float inv_w;   // 1 / view depth, interpolated linearly across the screen
     float u_w, v_w; // attributes pre-divided by depth for perspective-correct interpolation
     Vector3 n_w;
+    Vector3 c_w;
 } ScreenVertex;
 
 typedef struct {
     Bitmap* texture;
     uint32_t color;   // model colour, multiplied with the texture
     bool tinted;      // color != white, so the multiply is needed
+    bool vertex_colors;
     bool lit;
     Vector3 light;  // normalized, pointing toward the light
     float ambient;
@@ -880,6 +883,7 @@ static inline ClipVertex clip_vertex_lerp(ClipVertex a, ClipVertex b, float t) {
     r.u = lerp(a.u, b.u, t);
     r.v = lerp(a.v, b.v, t);
     r.n = (Vector3){ lerp(a.n.x, b.n.x, t), lerp(a.n.y, b.n.y, t), lerp(a.n.z, b.n.z, t) };
+    r.c = (Vector3){ lerp(a.c.x, b.c.x, t), lerp(a.c.y, b.c.y, t), lerp(a.c.z, b.c.z, t) };
     return r;
 }
 
@@ -911,6 +915,7 @@ static inline ScreenVertex clip_to_screen(const Bitmap* dst, const ClipVertex* c
     s.u_w = c->u * inv_w;
     s.v_w = c->v * inv_w;
     s.n_w = vector3_scale(c->n, inv_w);
+    s.c_w = vector3_scale(c->c, inv_w);
     return s;
 }
 
@@ -950,10 +955,15 @@ static void raster_triangle_3d(Bitmap* dst, const ScreenVertex* v0, const Screen
             if (sh->tinted) sample = modulate_pixel(sample, sh->color);
         }
 
-        if (sh->lit || sh->fog) {
+        if (sh->lit || sh->fog || sh->vertex_colors) {
             float r = (float)((sample >> 24) & 0xFF);
             float g = (float)((sample >> 16) & 0xFF);
             float b = (float)((sample >> 8) & 0xFF);
+            if (sh->vertex_colors) {
+                r *= (v[0]->c_w.x * l0 + v[1]->c_w.x * l1 + v[2]->c_w.x * l2) * depth;
+                g *= (v[0]->c_w.y * l0 + v[1]->c_w.y * l1 + v[2]->c_w.y * l2) * depth;
+                b *= (v[0]->c_w.z * l0 + v[1]->c_w.z * l1 + v[2]->c_w.z * l2) * depth;
+            }
             if (sh->lit) {
                 Vector3 n = {
                     (v[0]->n_w.x * l0 + v[1]->n_w.x * l1 + v[2]->n_w.x * l2),
@@ -995,6 +1005,7 @@ void draw_model3d_m(Bitmap* dst, Camera3D* cam, Model3D* model, Matrix4 model_ma
     sh.texture = model->texture;
     sh.color = model->color;
     sh.tinted = model->color != 0xFFFFFFFF;
+    sh.vertex_colors = model->colors != NULL;
     sh.lit = chao_3d_directional_light.enabled;
     sh.light = vector3_get_normalized(chao_3d_directional_light.direction);
     sh.ambient = chao_3d_directional_light.ambient;
@@ -1020,6 +1031,14 @@ void draw_model3d_m(Bitmap* dst, Camera3D* cam, Model3D* model, Matrix4 model_ma
             cv[k].u = uv.x;
             cv[k].v = uv.y;
             cv[k].n = VECTOR3_ZERO;
+            if (model->colors) {
+                uint32_t c = model->colors[vi[k]];
+                cv[k].c = (Vector3){ (float)((c >> 24) & 0xFF) * (1.0f / 255.0f),
+                                     (float)((c >> 16) & 0xFF) * (1.0f / 255.0f),
+                                     (float)((c >> 8) & 0xFF) * (1.0f / 255.0f) };
+            } else {
+                cv[k].c = VECTOR3_ONE;
+            }
         }
 
         // Trivial reject when all three vertices are outside the same frustum plane.

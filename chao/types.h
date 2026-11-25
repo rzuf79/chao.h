@@ -76,6 +76,8 @@ typedef struct {
     int tris_count;
     Vector3Int* tri_uvs;
     Vector3Int* tri_normals;
+    uint32_t* colors; // optional, one RGBA per vertex (colors[i] belongs to vertices[i]), multiplied with
+                      // the texture and color, interpolated across each triangle; alpha is ignored
     Bitmap* texture;  // optional
     uint32_t color;   // RGBA, multiplied with the texture (or used on its own without one)
 } Model3D;

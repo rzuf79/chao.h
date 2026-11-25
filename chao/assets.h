@@ -178,6 +178,7 @@ Model3D* assets_get_model(const char* id) {
 
 Model3D* assets_parse_obj(const char* obj_data) {
     Model3D* model = (Model3D*)malloc(sizeof(Model3D));
+    model->colors = NULL;
     model->texture = NULL;
     model->color = 0xFFFFFFFF;
 
@@ -215,7 +216,18 @@ Model3D* assets_parse_obj(const char* obj_data) {
         if (!next) next = line + strlen(line);
 
         if (strncmp(line, "v ", 2) == 0) {
-            sscanf(line, "v %f %f %f", &model->vertices[vi].x, &model->vertices[vi].y, &model->vertices[vi].z);
+            // "v x y z r g b" is a common extension (Blender, MeshLab) for vertex colours in 0..1
+            float r, g, b;
+            int parsed = sscanf(line, "v %f %f %f %f %f %f", &model->vertices[vi].x, &model->vertices[vi].y, &model->vertices[vi].z, &r, &g, &b);
+            if (parsed == 6) {
+                if (!model->colors) {
+                    model->colors = (uint32_t*)malloc(sizeof(uint32_t) * verts_count);
+                    for (int i = 0; i < verts_count; ++i) model->colors[i] = 0xFFFFFFFF;
+                }
+                model->colors[vi] = ((uint32_t)(clamp01(r) * 255.0f + 0.5f) << 24) |
+                                    ((uint32_t)(clamp01(g) * 255.0f + 0.5f) << 16) |
+                                    ((uint32_t)(clamp01(b) * 255.0f + 0.5f) << 8) | 0xFF;
+            }
             vi++;
 
         } else if (strncmp(line, "vt ", 3) == 0) {

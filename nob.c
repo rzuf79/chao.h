@@ -23,6 +23,7 @@ static const char* examples[] = {
     "scrap_tug",
     "bonefield",
     "zzt",
+    "vertex_colors",
 };
 
 #ifdef _WIN32
