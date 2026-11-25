@@ -85,6 +85,7 @@ chao/mesh.h         building Model3D meshes in code: boxes, cylinders, cones, he
 chao/platforms/     desktop (RGFW), libcaca and dummy backends
 chao/3rd_party/     stb_image, stb_truetype, RGFW
 examples/           example programs, each built by nob.c
+template/           starter project to copy: main.c, its own nob.c (set CHAO_ROOT) and assets/
 tools/              resource_packer: embeds assets/ into a C header
 assets/fonts/       CP437 bitmap fonts for ascii_font.h
 ```
