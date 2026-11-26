@@ -220,4 +220,32 @@ Model3D* model3d_create_quad(Vector2 size) {
     return m;
 }
 
+void model3d_get_bounds(const Model3D* m, Vector3* min, Vector3* max) {
+    *min = *max = m->vertex_count > 0 ? m->vertices[0] : VECTOR3_ZERO;
+    for (int i = 1; i < m->vertex_count; ++i) {
+        Vector3 p = m->vertices[i];
+        *min = (Vector3){ fminf(min->x, p.x), fminf(min->y, p.y), fminf(min->z, p.z) };
+        *max = (Vector3){ fmaxf(max->x, p.x), fmaxf(max->y, p.y), fmaxf(max->z, p.z) };
+    }
+}
+
+void model3d_translate(Model3D* m, Vector3 offset) {
+    for (int i = 0; i < m->vertex_count; ++i) m->vertices[i] = vector3_add(m->vertices[i], offset);
+}
+
+void model3d_scale(Model3D* m, Vector3 s) {
+    for (int i = 0; i < m->vertex_count; ++i) m->vertices[i] = vector3_multiply(m->vertices[i], s);
+    for (int i = 0; i < m->normal_count; ++i) {
+        Vector3 n = m->normals[i];
+        m->normals[i] = vector3_get_normalized((Vector3){ n.x / s.x, n.y / s.y, n.z / s.z });
+    }
+    if (s.x * s.y * s.z >= 0.0f) return;
+    for (int i = 0; i < m->tris_count; ++i) {
+        int t;
+        t = m->tris[i].y; m->tris[i].y = m->tris[i].z; m->tris[i].z = t;
+        t = m->tri_uvs[i].y; m->tri_uvs[i].y = m->tri_uvs[i].z; m->tri_uvs[i].z = t;
+        t = m->tri_normals[i].y; m->tri_normals[i].y = m->tri_normals[i].z; m->tri_normals[i].z = t;
+    }
+}
+
 #endif // CHAO_MESH_H
