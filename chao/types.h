@@ -333,6 +333,27 @@ void matrix4_fast_inverse_transpose_3x3(Matrix4 m) {
     m[3][3] = 1.0f;
 }
 
+void matrix4_inverse_transpose_3x3(Matrix4 m) {
+    float a = m[0][0], b = m[0][1], c = m[0][2];
+    float d = m[1][0], e = m[1][1], f = m[1][2];
+    float g = m[2][0], h = m[2][1], i = m[2][2];
+
+    float c00 = e * i - f * h, c01 = f * g - d * i, c02 = d * h - e * g;
+    float c10 = c * h - b * i, c11 = a * i - c * g, c12 = b * g - a * h;
+    float c20 = b * f - c * e, c21 = c * d - a * f, c22 = a * e - b * d;
+
+    float det = a * c00 + b * c01 + c * c02;
+    float inv = det != 0.0f ? 1.0f / det : 1.0f;
+
+    m[0][0] = c00 * inv; m[0][1] = c01 * inv; m[0][2] = c02 * inv;
+    m[1][0] = c10 * inv; m[1][1] = c11 * inv; m[1][2] = c12 * inv;
+    m[2][0] = c20 * inv; m[2][1] = c21 * inv; m[2][2] = c22 * inv;
+
+    m[0][3] = m[1][3] = m[2][3] = 0.0f;
+    m[3][0] = m[3][1] = m[3][2] = 0.0f;
+    m[3][3] = 1.0f;
+}
+
 /* TRANSFORM2 */
 static inline Transform2 transform2_create(float x, float y) {
     return (Transform2) {

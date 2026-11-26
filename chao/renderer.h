@@ -999,7 +999,7 @@ void draw_model3d_m(Bitmap* dst, Camera3D* cam, Model3D* model, Matrix4 model_ma
 
     Matrix4 normal_matrix;
     MATRIX4_COPY(normal_matrix, model_matrix);
-    matrix4_fast_inverse_transpose_3x3(normal_matrix);
+    matrix4_inverse_transpose_3x3(normal_matrix);
 
     Shade3D sh = {0};
     sh.texture = model->texture;
