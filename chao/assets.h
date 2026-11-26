@@ -176,49 +176,53 @@ Model3D* assets_get_model(const char* id) {
 	return assets_get_model3d_from_hash(hash(id));
 }
 
+// Reads one face corner: "v", "v/t", "v//n" or "v/t/n". OBJ indices are 1-based, and negative
+// ones count back from the last element defined so far. Returns false at the end of the face;
+// a missing uv or normal comes back as -1.
+static bool obj_parse_corner(const char** p, int verts, int uvs, int normals, int* v, int* t, int* n) {
+    const char* s = *p;
+    while (*s == ' ' || *s == '\t') s++;
+    if (!(*s == '-' || (*s >= '0' && *s <= '9'))) return false;
+    int raw_v = (int)strtol(s, (char**)&s, 10), raw_t = 0, raw_n = 0;
+    if (*s == '/') {
+        s++;
+        if (*s != '/') raw_t = (int)strtol(s, (char**)&s, 10);
+        if (*s == '/') { s++; raw_n = (int)strtol(s, (char**)&s, 10); }
+    }
+    while (*s && *s != ' ' && *s != '\t' && *s != '\r' && *s != '\n') s++;  // skip anything unexpected
+    *v = raw_v > 0 ? raw_v - 1 : raw_v < 0 ? verts + raw_v : -1;
+    *t = raw_t > 0 ? raw_t - 1 : raw_t < 0 ? uvs + raw_t : -1;
+    *n = raw_n > 0 ? raw_n - 1 : raw_n < 0 ? normals + raw_n : -1;
+    *p = s;
+    return true;
+}
+
+// Parses Wavefront OBJ text: positions (with optional "v x y z r g b" vertex colours), uvs,
+// normals and faces of any size, which are split into triangles fanned from their first corner
+// (fine for the convex faces modelling tools export). Every object in the file ends up in one model.
 Model3D* assets_parse_obj(const char* obj_data) {
-    Model3D* model = (Model3D*)malloc(sizeof(Model3D));
-    model->colors = NULL;
-    model->texture = NULL;
-    model->color = 0xFFFFFFFF;
-
-    int verts_count = 0;
-    int uvs_count = 0;
-    int normals_count = 0;
-    int tris_count = 0;
-
-    const char* p = obj_data;
-    while (*p) {
-        if (p == obj_data || *(p-1) == '\n') {
-            if (strncmp(p, "v ", 2) == 0) verts_count++;
-            else if (strncmp(p, "vt ", 3) == 0) uvs_count++;
-            else if (strncmp(p, "vn ", 3) == 0) normals_count++;
-            else if (strncmp(p, "f ", 2) == 0) tris_count++;
+    int verts_count = 0, uvs_count = 0, normals_count = 0, tris_count = 0;
+    for (const char* line = obj_data; *line;) {
+        if (strncmp(line, "v ", 2) == 0) verts_count++;
+        else if (strncmp(line, "vt ", 3) == 0) uvs_count++;
+        else if (strncmp(line, "vn ", 3) == 0) normals_count++;
+        else if (strncmp(line, "f ", 2) == 0) {
+            const char* p = line + 2;
+            int v, t, n, corners = 0;
+            while (obj_parse_corner(&p, 0, 0, 0, &v, &t, &n)) corners++;
+            if (corners >= 3) tris_count += corners - 2;
         }
-        p++;
+        const char* next = strchr(line, '\n');
+        line = next ? next + 1 : line + strlen(line);
     }
 
-    model->vertices = (Vector3*)malloc(sizeof(Vector3) * verts_count);
-    model->uvs = (Vector2*)malloc(sizeof(Vector2) * uvs_count);
-    model->normals = (Vector3*)malloc(sizeof(Vector3) * normals_count);
-
-    model->tris = (Vector3Int*)malloc(sizeof(Vector3Int) * tris_count);
-    model->tri_uvs = (Vector3Int*)malloc(sizeof(Vector3Int) * tris_count);
-    model->tri_normals = (Vector3Int*)malloc(sizeof(Vector3Int) * tris_count);
-
-    model->tris_count = tris_count;
-
-    int vi = 0, ti = 0, ui = 0, ni = 0;
-
-    const char* line = obj_data;
-    while (*line) {
-        const char* next = strchr(line, '\n');
-        if (!next) next = line + strlen(line);
-
+    Model3D* model = model3d_create(verts_count, normals_count, uvs_count, tris_count);
+    int vi = 0, ui = 0, ni = 0, ti = 0;
+    for (const char* line = obj_data; *line;) {
         if (strncmp(line, "v ", 2) == 0) {
-            // "v x y z r g b" is a common extension (Blender, MeshLab) for vertex colours in 0..1
+            Vector3* v = &model->vertices[vi];
             float r, g, b;
-            int parsed = sscanf(line, "v %f %f %f %f %f %f", &model->vertices[vi].x, &model->vertices[vi].y, &model->vertices[vi].z, &r, &g, &b);
+            int parsed = sscanf(line, "v %f %f %f %f %f %f", &v->x, &v->y, &v->z, &r, &g, &b);
             if (parsed == 6) {
                 if (!model->colors) {
                     model->colors = (uint32_t*)malloc(sizeof(uint32_t) * verts_count);
@@ -229,45 +233,37 @@ Model3D* assets_parse_obj(const char* obj_data) {
                                     ((uint32_t)(clamp01(b) * 255.0f + 0.5f) << 8) | 0xFF;
             }
             vi++;
-
         } else if (strncmp(line, "vt ", 3) == 0) {
-            sscanf(line, "vt %f %f", &model->uvs[ui].x, &model->uvs[ui].y);
-			model->uvs[ui].y = 1.0f - model->uvs[ui].y;
-            ui++;
-
+            Vector2* uv = &model->uvs[ui++];
+            sscanf(line, "vt %f %f", &uv->x, &uv->y);
+            uv->y = 1.0f - uv->y;
         } else if (strncmp(line, "vn ", 3) == 0) {
-            sscanf(line, "vn %f %f %f", &model->normals[ni].x, &model->normals[ni].y, &model->normals[ni].z);
-            ni++;
-
+            Vector3* n = &model->normals[ni++];
+            sscanf(line, "vn %f %f %f", &n->x, &n->y, &n->z);
         } else if (strncmp(line, "f ", 2) == 0) {
-            int v1,v2,v3;
-            int t1,t2,t3;
-            int n1,n2,n3;
-
-            int parsed = sscanf(line, "f %d/%d/%d %d/%d/%d %d/%d/%d", &v1,&t1,&n1, &v2,&t2,&n2, &v3,&t3,&n3
-            );
-
-            if (parsed == 9) {
-                model->tris[ti] = (Vector3Int){ v1-1, v2-1, v3-1 };
-                model->tri_uvs[ti] = (Vector3Int){ t1-1, t2-1, t3-1 };
-                model->tri_normals[ti] = (Vector3Int){ n1-1, n2-1, n3-1 };
-            }
-            else {
-                parsed = sscanf(line, "f %d %d %d", &v1, &v2, &v3);
-                if (parsed == 3) {
-                    model->tris[ti] = (Vector3Int){ v1-1, v2-1, v3-1 };
-                    model->tri_uvs[ti] = (Vector3Int){ -1, -1, -1 };
-                    model->tri_normals[ti] = (Vector3Int){ -1, -1, -1 };
+            const char* p = line + 2;
+            int v[3], t[3], n[3], corners = 0;
+            int k = 0;  // slot for the next corner: the first stays put, the other two slide along
+            int face_start = ti;
+            while (obj_parse_corner(&p, vi, ui, ni, &v[k], &t[k], &n[k])) {
+                bool valid = v[k] >= 0 && v[k] < vi;
+                if (t[k] >= ui) t[k] = -1;
+                if (n[k] >= ni) n[k] = -1;
+                if (!valid) { ti = face_start; break; }  // drop faces pointing at vertices that don't exist
+                if (++corners >= 3) {
+                    model->tris[ti] = (Vector3Int){ v[0], v[1], v[2] };
+                    model->tri_uvs[ti] = (Vector3Int){ t[0], t[1], t[2] };
+                    model->tri_normals[ti] = (Vector3Int){ n[0], n[1], n[2] };
+                    ti++;
+                    v[1] = v[2]; t[1] = t[2]; n[1] = n[2];
                 }
+                k = corners < 2 ? corners : 2;
             }
-            ti++;
         }
-
-        line = (*next) ? next + 1 : next;
+        const char* next = strchr(line, '\n');
+        line = next ? next + 1 : line + strlen(line);
     }
-
-    printf("OBJ parsed: %d vertices, %d uvs, %d normals, %d tris\n", verts_count, uvs_count, normals_count, tris_count);
-
+    model->tris_count = ti;  // fewer than counted when invalid faces were dropped
     return model;
 }
 

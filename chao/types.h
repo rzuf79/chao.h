@@ -72,6 +72,9 @@ typedef struct {
     Vector3* vertices;
     Vector3* normals;
     Vector2* uvs;
+    int vertex_count;
+    int normal_count;
+    int uv_count;
     Vector3Int* tris;
     int tris_count;
     Vector3Int* tri_uvs;

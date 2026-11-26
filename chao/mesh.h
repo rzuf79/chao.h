@@ -32,6 +32,9 @@ Model3D* model3d_create(int vertex_count, int normal_count, int uv_count, int tr
     m->tris        = (Vector3Int*)malloc(sizeof(Vector3Int) * (tris_count > 0 ? tris_count : 1));
     m->tri_uvs     = (Vector3Int*)malloc(sizeof(Vector3Int) * (tris_count > 0 ? tris_count : 1));
     m->tri_normals = (Vector3Int*)malloc(sizeof(Vector3Int) * (tris_count > 0 ? tris_count : 1));
+    m->vertex_count = vertex_count;
+    m->normal_count = normal_count;
+    m->uv_count     = uv_count;
     m->tris_count  = tris_count;
     m->colors      = NULL;
     m->texture     = NULL;
