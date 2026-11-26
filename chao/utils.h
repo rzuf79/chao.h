@@ -8,15 +8,19 @@
 #define ARR_END -1
 #define ARR(...) ((short[]){__VA_ARGS__, ARR_END})
 
+#ifndef PI
+#define PI 3.14159265358979323846f
+#endif
+
 #define deg_to_rad(degs) ((degs) * M_PI / 180.0)
 #define rad_to_deg(rads) ((rads) * 180.0 / M_PI)
 
 #define sign(T, x) ((T)((x) > 0) - (T)((x) < 0))
 
-#define min(a, b) (a <= b ? a : b)
-#define max(a, b) (a >= b ? a : b)
-#define clamp(a, min, max) (a < min ? min : a > max ? max : a)
-#define clamp01(a) (a < 0 ? 0 : a > 1 ? 1 : a)
+#define min(a, b) ((a) <= (b) ? (a) : (b))
+#define max(a, b) ((a) >= (b) ? (a) : (b))
+#define clamp(a, lo, hi) ((a) < (lo) ? (lo) : (a) > (hi) ? (hi) : (a))
+#define clamp01(a) ((a) < 0 ? 0 : (a) > 1 ? 1 : (a))
 
 #define move_towards(from, to, delta) ((fabs((to) - (from)) <= (delta)) ? (to) : ((to) > (from) ? (from) + (delta) : (from) - (delta)))
 
@@ -50,15 +54,22 @@ static inline float inverse_lerp(float start, float end, float current) {
     return fmaxf(0.0f, fminf(1.0f, t));
 }
 
+// Frame-rate independent smoothing: x += (target - x) * damp_factor(rate, dt) closes the gap
+// at `rate` per second, the same way at any frame rate.
+static inline float damp_factor(float rate, float dt) {
+    return 1.0f - expf(-rate * dt);
+}
+
 static inline float lerp_angle(float start, float end, float t) {
     start = fmod(start, 2 * M_PI);
     end = fmod(end, 2 * M_PI);
 
     float delta = end - start;
 
-    if (delta > M_PI) {
+    while (delta > M_PI) {
         delta -= 2 * M_PI;
-    } else if (delta < -M_PI) {
+    }
+    while (delta < -M_PI) {
         delta += 2 * M_PI;
     }
 
@@ -167,6 +178,6 @@ static inline unsigned long hash(const char *str){
     }
     return hash;
 }
-    
+
 
 #endif // CHAO_UTILS_H

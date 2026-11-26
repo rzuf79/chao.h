@@ -200,7 +200,7 @@ uint32_t modulate_pixel(uint32_t base, uint32_t modulate) {
     uint32_t g_base = (base >> 16) & 0xFF;
     uint32_t b_base = (base >> 8)  & 0xFF;
     uint32_t a_base = base & 0xFF;
-    
+
     uint32_t r_mod = (modulate >> 24) & 0xFF;
     uint32_t g_mod = (modulate >> 16) & 0xFF;
     uint32_t b_mod = (modulate >> 8)  & 0xFF;
@@ -209,7 +209,7 @@ uint32_t modulate_pixel(uint32_t base, uint32_t modulate) {
     uint32_t r_out = (r_base * r_mod) / 255;
     uint32_t g_out = (g_base * g_mod) / 255;
     uint32_t b_out = (b_base * b_mod) / 255;
-    
+
     uint32_t a_out = a_base;
 
     return (r_out << 24) | (g_out << 16) | (b_out << 8) | a_out;
@@ -220,12 +220,22 @@ uint32_t brighten_pixel(uint32_t base, float factor) {
     uint32_t g = (base >> 16) & 0xFF;
     uint32_t b = (base >> 8)  & 0xFF;
     uint32_t a = base & 0xFF;
-    
+
     r = r + (uint32_t)((255 - r) * factor);
     g = g + (uint32_t)((255 - g) * factor);
     b = b + (uint32_t)((255 - b) * factor);
-    
+
     return (r << 24) | (g << 16) | (b << 8) | a;
+}
+
+uint32_t shade_pixel(uint32_t base, float factor) {
+    float r = ((base >> 24) & 0xFF) * factor;
+    float g = ((base >> 16) & 0xFF) * factor;
+    float b = ((base >> 8)  & 0xFF) * factor;
+    r = r < 0 ? 0 : r > 255 ? 255 : r;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    b = b < 0 ? 0 : b > 255 ? 255 : b;
+    return ((uint32_t)r << 24) | ((uint32_t)g << 16) | ((uint32_t)b << 8) | (base & 0xFF);
 }
 
 void put_pixel(Bitmap* bitmap, int x, int y, uint32_t color) {
@@ -580,10 +590,10 @@ void fill_triangle_scanline(Bitmap* dst, int x1, int y1, int x2, int y2, int x3,
     if (y1 > y2) { swap(int, x1, x2); swap(int, y1, y2); }
     if (y1 > y3) { swap(int, x1, x3); swap(int, y1, y3); }
     if (y2 > y3) { swap(int, x2, x3); swap(int, y2, y3); }
-    
+
     int total_height = y3 - y1;
     if (total_height == 0) return;
-    
+
     y1 = ceil(y1);
     y3 = ceil(y3);
 
@@ -652,7 +662,7 @@ void blit_ex(Bitmap* dst, Bitmap* src, RectInt rect, Vector2Int pos, bool flip_h
         src_v_dir = -1;
         rect.y += rect.h-1;
     }
-    
+
     if (pos.x < 0) {
         if (flip_h){
             rect.x += pos.x;
@@ -687,7 +697,7 @@ void blit_ex(Bitmap* dst, Bitmap* src, RectInt rect, Vector2Int pos, bool flip_h
 
 	alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
     uint8_t alpha_byte = (uint8_t)(alpha * 255.0f);
-    
+
     if ((modulate == 0xffffffff  || (chao_hard_tint && (modulate&0xFF) == 0)) && chao_blend_mode == BLEND_NONE && alpha_byte == 255) {
     	// fast, no modulate and no blend path
         for (int y = 0; y < rect.h; ++y) {

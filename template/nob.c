@@ -149,6 +149,13 @@ static bool build_game(void) {
         }
     }
     da_append(&deps, "nob.c");
+    // the project's own headers next to main.c
+    File_Paths local = {0};
+    if (!read_entire_dir(".", &local)) return false;
+    for (size_t i = 0; i < local.count; ++i) {
+        if (sv_end_with(sv_from_cstr(local.items[i]), ".h")) da_append(&deps, temp_strdup(local.items[i]));
+    }
+    da_free(local);
     da_append(&deps, BUILD_DIR "resources.h");
     da_append(&deps, platform_object());
     int rebuild = needs_rebuild(output, deps.items, deps.count);

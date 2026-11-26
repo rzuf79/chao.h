@@ -497,9 +497,9 @@ void matrix4_set_euler(Matrix4 m, float x, float y, float z) {
         0, sinx, cosx, 0,
         0, 0, 0, 1);
     MATRIX4_SET(ry,
-        cosy, 0, -siny, 0,
+        cosy, 0, siny, 0,
         0, 1, 0, 0,
-        siny, 0, cosy, 0,
+        -siny, 0, cosy, 0,
         0, 0, 0, 1);
     matrix4_mul(ry, rx);
     matrix4_mul(rz, ry);
@@ -525,6 +525,27 @@ static inline void matrix4_set_scale(Matrix4 m, float x, float y, float z) {
         0, y, 0, 0,
         0, 0, z, 0,
         0, 0, 0, 1);
+}
+// Post-multiply m by a translation, an axis-angle rotation or a scale. Each call applies to the
+// model before the ones made earlier, so translate, then rotate, then scale reads as
+// "place it, turn it, size it":
+//     matrix4_set_translation(m, x, y, z);
+//     matrix4_rotate(m, 0, 1, 0, yaw);
+//     matrix4_scale(m, 2, 2, 2);
+void matrix4_translate(Matrix4 m, float x, float y, float z) {
+    Matrix4 t;
+    matrix4_set_translation(t, x, y, z);
+    matrix4_mul(m, t);
+}
+void matrix4_rotate(Matrix4 m, float x, float y, float z, float angle) {
+    Matrix4 r;
+    matrix4_set_axis_angle(r, x, y, z, angle);
+    matrix4_mul(m, r);
+}
+void matrix4_scale(Matrix4 m, float x, float y, float z) {
+    Matrix4 s;
+    matrix4_set_scale(s, x, y, z);
+    matrix4_mul(m, s);
 }
 void matrix4_set_perspective(Matrix4 m, float fov, float aspect_ratio, float z_near, float z_far) {
     float tan_half_fov = tanf(fov / 2.0f);

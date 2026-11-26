@@ -189,6 +189,27 @@ Model3D* model3d_create_heightmap(int cells, float cell_size, HeightmapFunc heig
     return m;
 }
 
+// Flat disc in the XZ plane, centred on the origin and facing +y (a blob shadow, a puddle,
+// a coin seen from above). UVs map the disc onto the 0..1 square.
+Model3D* model3d_create_disc(float radius, int segments) {
+    if (segments < 3) segments = 3;
+    Model3D* m = model3d_create(segments + 1, 1, segments + 1, segments);
+    m->vertices[0] = VECTOR3_ZERO;
+    m->uvs[0] = (Vector2){ 0.5f, 0.5f };
+    m->normals[0] = VECTOR3_UP;
+    for (int i = 0; i < segments; ++i) {
+        float a = 2.0f * (float)M_PI * i / segments;
+        float c = cosf(a), s = sinf(a);
+        m->vertices[i + 1] = (Vector3){ c * radius, 0, -s * radius };
+        m->uvs[i + 1] = (Vector2){ 0.5f + 0.5f * c, 0.5f - 0.5f * s };
+        // counter-clockwise seen from above
+        Vector3Int t = { 0, 1 + i, 1 + (i + 1) % segments };
+        m->tris[i] = m->tri_uvs[i] = t;
+        m->tri_normals[i] = (Vector3Int){ 0, 0, 0 };
+    }
+    return m;
+}
+
 // Flat quad in the XY plane, centred on the origin.
 Model3D* model3d_create_quad(Vector2 size) {
     Model3D* m = model3d_create(4, 4, 4, 2);
@@ -246,6 +267,96 @@ void model3d_scale(Model3D* m, Vector3 s) {
         t = m->tri_uvs[i].y; m->tri_uvs[i].y = m->tri_uvs[i].z; m->tri_uvs[i].z = t;
         t = m->tri_normals[i].y; m->tri_normals[i].y = m->tri_normals[i].z; m->tri_normals[i].z = t;
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// MeshBuilder: grows a flat-shaded, vertex-coloured model one triangle or quad at a time, for
+// geometry generated in code (levels from a tile map, procedural props).
+//
+//     MeshBuilder b = {0};
+//     mesh_builder_quad(&b, p0, p1, p2, p3, 0x8FA6AFFF);
+//     Model3D* model = mesh_builder_finish(&b);
+//
+// Every face gets its own vertices and face normal, so colours never bleed between faces.
+
+typedef struct {
+    Vector3* vertices;
+    uint32_t* colors;        // one per vertex
+    Vector3* normals;        // one per face
+    Vector3Int* tris;
+    Vector3Int* tri_normals;
+    int vertex_count, normal_count, tris_count;
+    int vertex_capacity, normal_capacity, tris_capacity;
+} MeshBuilder;
+
+static void mesh_builder_reserve(MeshBuilder* b, int vertices, int normals, int tris) {
+    if (b->vertex_count + vertices > b->vertex_capacity) {
+        b->vertex_capacity = (b->vertex_count + vertices) * 2;
+        b->vertices = (Vector3*)realloc(b->vertices, sizeof(Vector3) * b->vertex_capacity);
+        b->colors = (uint32_t*)realloc(b->colors, sizeof(uint32_t) * b->vertex_capacity);
+    }
+    if (b->normal_count + normals > b->normal_capacity) {
+        b->normal_capacity = (b->normal_count + normals) * 2;
+        b->normals = (Vector3*)realloc(b->normals, sizeof(Vector3) * b->normal_capacity);
+    }
+    if (b->tris_count + tris > b->tris_capacity) {
+        b->tris_capacity = (b->tris_count + tris) * 2;
+        b->tris = (Vector3Int*)realloc(b->tris, sizeof(Vector3Int) * b->tris_capacity);
+        b->tri_normals = (Vector3Int*)realloc(b->tri_normals, sizeof(Vector3Int) * b->tris_capacity);
+    }
+}
+
+// A flat polygon of 3 or 4 corners, counter-clockwise seen from the side it faces.
+static void mesh_builder_face(MeshBuilder* b, const Vector3* corners, int count, uint32_t color) {
+    mesh_builder_reserve(b, count, 1, count - 2);
+    int v = b->vertex_count, n = b->normal_count;
+    for (int k = 0; k < count; ++k) {
+        b->vertices[v + k] = corners[k];
+        b->colors[v + k] = color;
+    }
+    b->normals[n] = vector3_get_normalized(vector3_cross(vector3_subtract(corners[1], corners[0]), vector3_subtract(corners[2], corners[0])));
+    for (int k = 1; k + 1 < count; ++k) {
+        b->tris[b->tris_count] = (Vector3Int){ v, v + k, v + k + 1 };
+        b->tri_normals[b->tris_count] = (Vector3Int){ n, n, n };
+        b->tris_count++;
+    }
+    b->vertex_count += count;
+    b->normal_count++;
+}
+
+void mesh_builder_tri(MeshBuilder* b, Vector3 p0, Vector3 p1, Vector3 p2, uint32_t color) {
+    Vector3 corners[3] = { p0, p1, p2 };
+    mesh_builder_face(b, corners, 3, color);
+}
+
+// The four corners must lie in one plane.
+void mesh_builder_quad(MeshBuilder* b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, uint32_t color) {
+    Vector3 corners[4] = { p0, p1, p2, p3 };
+    mesh_builder_face(b, corners, 4, color);
+}
+
+// Hands the geometry to a new model and leaves the builder empty, ready for reuse.
+// The model has no UVs; set model->texture only if it should be sampled at (0, 0).
+Model3D* mesh_builder_finish(MeshBuilder* b) {
+    Model3D* m = (Model3D*)malloc(sizeof(Model3D));
+    int tris = b->tris_count;
+    m->vertices = b->vertices ? b->vertices : (Vector3*)malloc(sizeof(Vector3));
+    m->colors = b->colors;
+    m->normals = b->normals ? b->normals : (Vector3*)malloc(sizeof(Vector3));
+    m->tris = b->tris ? b->tris : (Vector3Int*)malloc(sizeof(Vector3Int));
+    m->tri_normals = b->tri_normals ? b->tri_normals : (Vector3Int*)malloc(sizeof(Vector3Int));
+    m->uvs = (Vector2*)malloc(sizeof(Vector2));
+    m->uvs[0] = VECTOR2_ZERO;
+    m->tri_uvs = (Vector3Int*)calloc(tris > 0 ? tris : 1, sizeof(Vector3Int));
+    m->vertex_count = b->vertex_count;
+    m->normal_count = b->normal_count;
+    m->uv_count = 1;
+    m->tris_count = tris;
+    m->texture = NULL;
+    m->color = 0xFFFFFFFF;
+    MeshBuilder empty = {0};
+    *b = empty;
+    return m;
 }
 
 #endif // CHAO_MESH_H
